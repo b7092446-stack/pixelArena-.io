@@ -1,0 +1,12 @@
+const express = require('express');
+const { protect, authorize } = require('../middleware/auth');
+const User = require('../models/User');
+const Pixel = require('../models/Pixel');
+const Transaction = require('../models/Transaction');
+const router = express.Router();
+router.use(protect, authorize('admin'));
+router.get('/dashboard', async (req,res,next)=>{ try{ const [users, pixelsSold, revenueDoc, txCount]=await Promise.all([User.countDocuments(), Pixel.countDocuments({isSold:true}), Transaction.aggregate([{$match:{status:'confirmed'}},{$group:{_id:null,sum:{$sum:'$amountHuman'}}}]), Transaction.countDocuments()]); res.json({success:true,data:{users, pixelsSold, revenue: revenueDoc[0]?.sum||0, transactions:txCount}})}catch(e){next(e)} });
+router.get('/users', async (req,res)=>{ const users=await User.find().sort({createdAt:-1}).limit(200).select('-password'); res.json({success:true,data:users}); });
+router.patch('/users/:id/ban', async (req,res,next)=>{ try{ const u=await User.findById(req.params.id); if(!u) return res.status(404).json({success:false}); u.isBanned=!u.isBanned; u.banReason=req.body.reason; await u.save(); res.json({success:true,data:u}); }catch(e){next(e)} });
+router.get('/transactions', async (req,res)=>{ const tx=await Transaction.find().sort({createdAt:-1}).limit(200).populate('user','username email'); res.json({success:true,data:tx}); });
+module.exports = router;
